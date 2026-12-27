@@ -897,7 +897,7 @@ function renderKpiForm(load){
   const s=curSel();$('kForm').hidden=!s;if(!s){renderKpiSide();return}
   const {g,p}=s,F=fieldsFor(g),ex=rawFor();
   if(load)st.form=ex?{...ex.v}:{};
-  if(st.mode==='rekap'){$('kTitle').textContent=`${p.n} · Koreksi ${BULAN[st.km-1]} ${cfg.year}`;$('kHint').textContent='TIDAK perlu diisi untuk bulan berjalan — rekap bulanan sudah otomatis dari isian per shift + absensi. Pakai hanya untuk data sebelum absensi digital, reimburse, atau koreksi (angka di sini DITAMBAHKAN ke total otomatis).'}
+  if(st.mode==='rekap'){$('kTitle').textContent=`${p.n} · Koreksi ${BULAN[st.km-1]} ${cfg.year}`;$('kHint').textContent='Isi TOTAL bulan ini sampai hari ini (bukan tambahan). Isian per shift sampai tanggal koreksi disimpan otomatis tidak dihitung lagi agar tidak ganda; shift setelah tanggal itu tetap ditambahkan. Untuk bulan berjalan biasanya tidak perlu diisi — rekap sudah otomatis dari isian per shift + absensi.'}
   else{const d=ROSTER.detail.find(x=>x.id===st.pid&&x.shift===st.shift&&x.cabang===st.cab);const dd=new Date(st.date+'T00:00:00');
     $('kTitle').textContent=`${p.n} · ${HARI[dd.getDay()]}, ${dd.getDate()} ${BULAN[dd.getMonth()]} · ${st.cab} · Shift ${st.shift}`;
     $('kHint').textContent=d?`Absen masuk ${d.masuk}${d.pulang?' · pulang '+d.pulang:' · belum absen pulang'} · ${d.ontime?'tepat waktu':d.late?'terlambat':'pulang cepat'}${d.pengganti?' · shift pengganti':''}. Isi angka KPI untuk shift ini.`:''}
@@ -916,7 +916,7 @@ function shiftPoints(v,p,d){let s=0;['konten','co','ro','review','live'].forEach
 function preview(){
   const s=curSel();if(!s)return;const {g,p}=s;
   if(isBA()&&st.mode==='rekap'){const v=readForm();$('pvLbl').textContent='Isian koreksi '+BULAN[st.km-1];$('pvVal').textContent=String(Object.keys(v).length)+' indikator';
-    $('pvDet').innerHTML='Angka ini ditambahkan ke total otomatis bulan tsb.<br>Poin & skor dihitung otomatis oleh sistem.';return}
+    $('pvDet').innerHTML='Angka ini menjadi TOTAL bulan tsb. s.d. hari ini (isian per shift s.d. hari ini tidak dihitung ganda).<br>Poin & skor dihitung otomatis oleh sistem.';return}
   if(isBA()){const d=ROSTER.detail.find(x=>x.id===st.pid&&x.shift===st.shift&&x.cabang===st.cab);
     const v=readForm();$('pvLbl').textContent='Isian shift ini';$('pvVal').textContent=String(Object.keys(v).length)+' indikator';
     $('pvDet').innerHTML=`Absensi: ${d?.ontime?'tepat waktu':d?.late?'terlambat':'—'}${d?.pengganti?' · shift pengganti':''}<br>Poin & skor dihitung otomatis oleh sistem.`;
