@@ -382,6 +382,7 @@ input[type=date]{min-height:46px;font-size:16px;padding:8px 12px;border:1.5px so
   <div class="two" id="kWrap">
     <form class="panel" id="kForm" autocomplete="off">
       <h2 id="kTitle" style="font-size:21px"></h2>
+      <div id="kRCabW" hidden style="margin-top:10px"><div class="eyebrow" style="margin-bottom:5px">Data rekap untuk cabang</div><div class="seg" id="kRCab"></div><div class="muted" id="kRCabHint" style="margin-top:6px;font-size:13px"></div></div>
       <div class="muted" id="kHint" style="margin-top:4px"></div>
       <div class="fields" id="kFields"></div>
       <div class="preview">
@@ -533,7 +534,8 @@ input[type=date]{min-height:46px;font-size:16px;padding:8px 12px;border:1.5px so
 
 <!-- LAPORAN -->
 <section class="view" id="v-lap" hidden>
-<div class="bar"><div class="seg" id="lMode" role="group" aria-label="Jenis laporan"></div></div>
+<div class="bar"><div class="seg" id="lMode" role="group" aria-label="Jenis laporan"></div><div class="seg" id="lCab" role="group" aria-label="Cabang"></div></div>
+<div class="note" id="lCabNote" hidden></div>
 <div class="bar">
   <label class="f" id="lMonthW">Bulan laporan<select id="lMonth"></select></label>
   <label class="f" id="lFromW" hidden>Dari bulan<select id="lFrom"></select></label>
@@ -699,11 +701,12 @@ function normCfg(c){
   o.lab.forEach(p=>{p.t=(p.t||[]).slice(0,11);p.w=(p.w||[]).slice(0,11);while(p.t.length<11)p.t.push(0);while(p.w.length<11)p.w.push(0)});
   o.doctors.forEach(p=>{p.id=p.id||''});return o;
 }
+let PCAB='';   // diisi hanya saat merender laporan per cabang
 function people(g){
-  if(g==='D')return cfg.doctors.filter(x=>x.n);
-  if(g==='C')return cfg.staff.filter(x=>x.n&&x.b==='Cieunteung');
-  if(g==='K')return cfg.staff.filter(x=>x.n&&x.b==='Kawalu');
-  return cfg.lab.filter(x=>x.n);
+  if(g==='D')return cfg.doctors.filter(x=>x.n&&(!PCAB||x.b===PCAB||x.b==='Keduanya'));
+  if(g==='C')return PCAB&&PCAB!=='Cieunteung'?[]:cfg.staff.filter(x=>x.n&&x.b==='Cieunteung');
+  if(g==='K')return PCAB&&PCAB!=='Kawalu'?[]:cfg.staff.filter(x=>x.n&&x.b==='Kawalu');
+  return PCAB?[]:cfg.lab.filter(x=>x.n);
 }
 const kindOf=g=>g==='D'?'D':g==='L'?'L':'S';
 const pidOf=p=>p.id||('N-'+slug(p.n));
@@ -711,16 +714,26 @@ function findMe(){for(const [g] of GROUPS)for(const p of people(g))if(p.id&&p.id
 const entry=(k,m,p)=>E[`${k}|${m}|${pidOf(p)}`]||null;
 
 /* build monthly entries from server data */
-function buildE(d){
-  E={};ATT=d.att||{};
-  for(const r of d.daily||[]){E[`${r.k}|${r.m}|${r.pid}`]={v:{...r.v}}}
+let ECAB={},LCAB='';
+function buildEFrom(daily,att){
+  const X={};
+  for(const r of daily||[]){X[`${r.k}|${r.m}|${r.pid}`]={v:{...r.v}}}
   for(const [g] of GROUPS)for(const p of people(g)){
     if(!p.id)continue;const k=kindOf(g);
-    for(let m=1;m<=12;m++){const a=ATT[m]?.[p.id];if(!a)continue;const key=`${k}|${m}|${pidOf(p)}`;const e=E[key]||(E[key]={v:{}});
+    for(let m=1;m<=12;m++){const a=att?.[m]?.[p.id];if(!a)continue;const key=`${k}|${m}|${pidOf(p)}`;const e=X[key]||(X[key]={v:{}});
       if(k==='D'){e.v.shift=(e.v.shift||0)+a.shift;e.v.ontime=(e.v.ontime||0)+a.ontime;e.v.pengganti=(e.v.pengganti||0)+a.pengganti;e.v.hadirAbs=a.hadir;e.v.telat=a.telat}
       else{e.v.hadir=(e.v.hadir||0)+a.hadir;e.v.ontime=(e.v.ontime||0)+a.ontime;e.v.telat=a.telat}}
   }
+  return X;
 }
+function buildE(d){
+  ATT=d.att||{};E=buildEFrom(d.daily,ATT);
+  ECAB={};for(const c in d.cab||{}){const X=buildEFrom(d.cab[c].daily,d.cab[c].att);
+    for(const k in X)if(!k.startsWith('D|'))delete X[k];for(const k in E)if(!k.startsWith('D|'))X[k]=E[k];   // staff & lab: KPI per orang (tidak dipecah per cabang)
+    ECAB[c]=X}
+}
+/* jalankan fn dengan data satu cabang (laporan per cabang), lalu kembalikan ke data semua cabang */
+function withCab(fn){if(!LCAB||!ECAB[LCAB])return fn();const e0=E;E=ECAB[LCAB];PCAB=LCAB;try{return fn()}finally{E=e0;PCAB=''}}
 
 /* ================= kalkulasi ================= */
 function calcD(v,p){
@@ -893,9 +906,10 @@ function curSel(){
   return st.pid?byId(st.pid):null;
 }
 function fieldsFor(g){if(g==='D')return st.mode==='rekap'?DF_IN.concat(DF_AUTO):DF_IN;if(g==='L')return LF;return SF}
+const rcabOn=()=>{const s=curSel();return st.mode==='rekap'&&s&&s.g==='D'&&s.p.b==='Keduanya'};
 function rawFor(){
   const s=curSel();if(!s)return null;const k=kindOf(s.g);
-  if(st.mode==='rekap')return RAW.find(r=>r.shift==='Rekap'&&r.tanggal.slice(0,7)===rekapDate().slice(0,7)&&r.k===k);
+  if(st.mode==='rekap')return RAW.find(r=>r.shift==='Rekap'&&r.tanggal.slice(0,7)===rekapDate().slice(0,7)&&r.k===k&&(String(r.cabang||'').trim()===(rcabOn()?st.rcab||'':'')));
   return ROSTER.kpi.find(r=>r.pid===st.pid&&String(r.shift)===st.shift&&r.k===k);
 }
 const rekapDate=()=>`${cfg.year}-${pad(st.km)}-01`;
@@ -934,7 +948,11 @@ function renderKpiForm(load){
   const s=curSel();$('kForm').hidden=!s;if(!s){renderKpiSide();return}
   const {g,p}=s,F=fieldsFor(g),ex=rawFor();
   if(load)st.form=ex?{...ex.v}:{};
-  if(st.mode==='rekap'){$('kTitle').textContent=`${p.n} · Koreksi ${BULAN[st.km-1]} ${cfg.year}`;$('kHint').textContent='Isi TOTAL bulan ini sampai hari ini (bukan tambahan). Isian per shift sampai tanggal koreksi disimpan otomatis tidak dihitung lagi agar tidak ganda; shift setelah tanggal itu tetap ditambahkan. Untuk bulan berjalan biasanya tidak perlu diisi — rekap sudah otomatis dari isian per shift + absensi.'}
+  $('kRCabW').hidden=!rcabOn();
+  if(rcabOn()){const has=c=>RAW.some(r=>r.shift==='Rekap'&&r.tanggal.slice(0,7)===rekapDate().slice(0,7)&&r.k==='D'&&String(r.cabang||'').trim()===c);
+    $('kRCab').innerHTML=[['','Gabungan (lama)'],['Kawalu','Kawalu'],['Cieunteung','Cieunteung']].map(([v,l])=>`<button type="button" data-rc="${v}" aria-pressed="${v===(st.rcab||'')}">${l}${has(v)?' ●':''}</button>`).join('');
+    $('kRCabHint').textContent=(st.rcab?`Rekap khusus ${st.rcab}. `:'Rekap gabungan tidak bisa dipisah per cabang di laporan. ')+(has('')&&st.rcab?'Bulan ini masih ada rekap Gabungan — kalau datanya sudah dipindah ke rekap per cabang, kosongkan rekap Gabungan agar tidak terhitung dua kali.':'')}
+  if(st.mode==='rekap'){$('kTitle').textContent=`${p.n} · Koreksi ${BULAN[st.km-1]} ${cfg.year}${rcabOn()?' · '+(st.rcab||'Gabungan'):''}`;$('kHint').textContent='Isi TOTAL bulan ini sampai hari ini (bukan tambahan). Isian per shift sampai tanggal koreksi disimpan otomatis tidak dihitung lagi agar tidak ganda; shift setelah tanggal itu tetap ditambahkan. Untuk bulan berjalan biasanya tidak perlu diisi — rekap sudah otomatis dari isian per shift + absensi.'}
   else{const d=ROSTER.detail.find(x=>x.id===st.pid&&x.shift===st.shift&&x.cabang===st.cab);const dd=new Date(st.date+'T00:00:00');
     $('kTitle').textContent=`${p.n} · ${HARI[dd.getDay()]}, ${dd.getDate()} ${BULAN[dd.getMonth()]} · ${st.cab} · Shift ${st.shift}`;
     $('kHint').textContent=d?`Absen masuk ${d.masuk}${d.pulang?' · pulang '+d.pulang:''} · ${abTag(d)[0]}${d.pengganti?' · shift pengganti':''}${d.koreksi?' · jam dikoreksi':''}. Isi angka KPI untuk shift ini.`:''}
@@ -1016,6 +1034,7 @@ $('kCab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('kShift').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.shift=b.dataset.s;st.pid=null;renderKpi()});
 $('kGroup').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.g=b.dataset.g;st.pid=null;renderKpi()});
 $('kMonth').addEventListener('change',e=>{st.km=+e.target.value;renderKpiForm(true)});
+$('kRCab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.rcab=b.dataset.rc;renderKpiForm(true)});
 $('kPeople').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;st.pid=b.dataset.p;if(st.mode==='reimb'){RED=null;$('rAmt').value='';$('rNote').value=''}renderKpi();if(st.mode==='rekap'){await loadRaw();renderKpiForm(true)}});
 $('kDate').addEventListener('change',async e=>{if(!e.target.value)return;st.date=e.target.value;st.pid=null;await loadRoster();renderKpi()});
 $('kFields').addEventListener('input',()=>{st.form=readForm();preview()});
@@ -1023,10 +1042,10 @@ $('kFields').addEventListener('click',e=>{const b=e.target.closest('.sb');if(!b)
 $('kClear').addEventListener('click',()=>{st.form={};renderKpiForm(false)});
 async function saveKpi(v){
   const s=curSel();if(!s)return;const {g,p}=s;$('kSave').disabled=true;
-  const row=st.mode==='rekap'?{tanggal:rekapDate(),shift:'Rekap',k:kindOf(g),pid:pidOf(p),n:p.n,v}:{tanggal:st.date,shift:st.shift,k:kindOf(g),pid:st.pid,n:p.n,v};
+  const row=st.mode==='rekap'?{tanggal:rekapDate(),shift:'Rekap',k:kindOf(g),pid:pidOf(p),n:p.n,v,cabang:rcabOn()?st.rcab||'':''}:{tanggal:st.date,shift:st.shift,k:kindOf(g),pid:st.pid,n:p.n,v};
   try{await api('saveKpi',JSON.stringify(isBA()?{row,auth:auth()}:{row}));
-    const L=st.mode==='rekap'?RAW:ROSTER.kpi;const i=L.findIndex(r=>r.tanggal===row.tanggal&&String(r.shift)===String(row.shift)&&r.k===row.k&&(st.mode==='rekap'||r.pid===row.pid));if(i>=0)L.splice(i,1);
-    if(Object.keys(v).length)L.push({...row,cabang:st.cab});
+    const L=st.mode==='rekap'?RAW:ROSTER.kpi;const i=L.findIndex(r=>r.tanggal===row.tanggal&&String(r.shift)===String(row.shift)&&r.k===row.k&&(st.mode==='rekap'?String(r.cabang||'').trim()===row.cabang:r.pid===row.pid));if(i>=0)L.splice(i,1);
+    if(Object.keys(v).length)L.push({...row,cabang:st.mode==='rekap'?row.cabang:st.cab});
     msg(Object.keys(v).length?`Tersimpan: ${p.n}${st.mode==='rekap'?' · rekap '+BULAN[st.km-1]:' · shift '+st.shift}.`:'Isian dihapus.');
     if(st.mode==='shift'){const R=ROSTER.detail.filter(d=>d.cabang===st.cab&&d.shift===st.shift&&byId(d.id));const nx=R.find(d=>!ROSTER.kpi.some(r=>r.pid===d.id&&String(r.shift)===st.shift));if(nx)st.pid=nx.id}
     await reload();
@@ -1328,17 +1347,23 @@ function renderLapPeriod(){
   $('lTitle').textContent='Akumulasi KPI '+periodName(m1,m2);
   const D=rowsP('D',m1,m2),C=rowsP('C',m1,m2),K=rowsP('K',m1,m2),Lb=rowsP('L',m1,m2),all=[...C,...K,...Lb];
   const sal=sum(D.map(r=>ledger(r.p,cfg.year,m2).saldo));
-  $('lCards').innerHTML=cardsHTML([['Total poin dokter',fmt(sum(D.map(r=>r.cur)))],['Saldo benefit dokter',rpC(sal),sal<0?'neg':'',rp(sal)],['Skor staff Cieunteung',pct(avg(C.map(r=>r.cur)),0)],['Skor staff Kawalu',pct(avg(K.map(r=>r.cur)),0)],['Skor lab inhouse',pct(avg(Lb.map(r=>r.cur)),0)],['Perlu perhatian',String(all.filter(r=>r.cur!=null&&r.cur<cfg.warn).length)+' orang']]);
-  $('lAna').innerHTML=analysisP(m1,m2).map(t=>`<li>${esc(t)}</li>`).join('');
-  let h=secH('Dokter','total poin & benefit periode ini · saldo = akumulasi s.d. akhir periode')+docTable(D,{m1,m2,period:true});
-  h+=secH('Staff Cieunteung','% capaian terhadap target periode')+staffTable(C,SG.map(x=>x[0]),{period:true});
-  h+=secH('Staff Kawalu','% capaian terhadap target periode')+staffTable(K,SG.map(x=>x[0]),{period:true});
-  h+=secH('Lab Inhouse','% capaian terhadap target periode')+staffTable(Lb,LF.map(x=>x[1]).concat(['Absensi']),{period:true});
-  h+=secH('Lembur staff','jam disetujui & upah periode ini · per 30 menit')+lbSumTable(lbSummary(m1,m2));
+  $('lCards').innerHTML=cardsHTML(cabCards([['Total poin dokter',fmt(sum(D.map(r=>r.cur)))],['Saldo benefit dokter',rpC(sal),sal<0?'neg':'',rp(sal)],['Skor staff Cieunteung',pct(avg(C.map(r=>r.cur)),0)],['Skor staff Kawalu',pct(avg(K.map(r=>r.cur)),0)],['Skor lab inhouse',pct(avg(Lb.map(r=>r.cur)),0)],['Perlu perhatian',String(all.filter(r=>r.cur!=null&&r.cur<cfg.warn).length)+' orang']]));
+  $('lAna').innerHTML=cabAna(analysisP(m1,m2)).map(t=>`<li>${esc(t)}</li>`).join('');
+  let h=secH('Dokter'+(LCAB?' · '+LCAB:''),'total poin & benefit periode ini · saldo = akumulasi s.d. akhir periode')+docTable(D,{m1,m2,period:true});
+  if(people('C').length)h+=secH('Staff Cieunteung','% capaian terhadap target periode')+staffTable(C,SG.map(x=>x[0]),{period:true});
+  if(people('K').length)h+=secH('Staff Kawalu','% capaian terhadap target periode')+staffTable(K,SG.map(x=>x[0]),{period:true});
+  if(people('L').length)h+=secH('Lab Inhouse','% capaian terhadap target periode')+staffTable(Lb,LF.map(x=>x[1]).concat(['Absensi']),{period:true});
+  h+=secH('Lembur staff','jam disetujui & upah periode ini · per 30 menit')+lbSumTable(lbCabF(lbSummary(m1,m2)));
   h+=`<p class="muted" style="margin-top:14px">Target staff & lab untuk periode = target tahunan ÷ 12 × ${fmt(nMonths(m1,m2),2)} bulan${cfg.year===+TODAY.slice(0,4)&&m2===+TODAY.slice(5,7)?' (bulan berjalan dihitung sebanding hari yang sudah lewat)':''}.</p>`;
   $('lTables').innerHTML=h;
 }
 function renderLap(){
+  $('lCab').innerHTML=[['','Semua cabang'],...CABANG.map(c=>[c,c])].map(([v,l])=>`<button type="button" data-c="${esc(v)}" aria-pressed="${v===LCAB}">${esc(l)}</button>`).join('');
+  $('lCabNote').hidden=!LCAB;
+  $('lCabNote').innerHTML=LCAB?`Menampilkan data <b>${esc(LCAB)}</b> saja: KPI per shift & absensi di cabang ini, rekap manual yang dicatat untuk cabang ini, dan rekap lama dokter/staff yang hanya praktik di ${esc(LCAB)}. Untuk dokter yang praktik di dua cabang (mis. drg. Ayu, drg. Esha), rekap lama tanpa cabang hanya masuk di <b>Semua cabang</b> — isi ulang rekapnya per cabang di menu Input KPI → Koreksi agar terpisah. Saldo benefit dokter tetap total semua cabang.`:'';
+  return withCab(renderLap0);
+}
+function renderLap0(){
   if(!st.lm2)st.lm2=curMonthIdx();
   $('lMode').innerHTML=[['bulan','Per bulan'],['periode','Akumulasi periode']].map(([v,l])=>`<button type="button" data-m="${v}" aria-pressed="${v===st.lmode}">${l}</button>`).join('');
   $('lMonthW').hidden=st.lmode!=='bulan';$('lFromW').hidden=$('lToW').hidden=st.lmode!=='periode';
@@ -1346,16 +1371,20 @@ function renderLap(){
   const m=st.lm;$('lMonth').value=m;$('lTitle').textContent=`Laporan KPI ${BULAN[m-1]} ${cfg.year}`+(cfg.year===+TODAY.slice(0,4)&&m===+TODAY.slice(5,7)?` — berjalan s.d. ${+TODAY.slice(8)} ${BULAN[m-1]}`:'');
   const D=rows('D',m),C=rows('C',m),K=rows('K',m),Lb=rows('L',m),all=[...C,...K,...Lb];
   const sal=sum(D.map(r=>ledger(r.p,cfg.year,m).saldo)),tp=sum(D.map(r=>r.cur)),pp=sum(D.map(r=>r.prev));
-  $('lCards').innerHTML=cardsHTML([['Total poin dokter',fmt(tp)],['Saldo benefit dokter',rpC(sal),sal<0?'neg':'',rp(sal)],['Skor staff Cieunteung',pct(avg(C.map(r=>r.cur)),0)],['Skor staff Kawalu',pct(avg(K.map(r=>r.cur)),0)],['Skor lab inhouse',pct(avg(Lb.map(r=>r.cur)),0)],
-    ['Staff & lab tercapai',`${all.filter(r=>r.cur!=null&&r.cur>=cfg.good).length} / ${all.filter(r=>r.cur!=null).length}`],['Perlu perhatian',String(all.filter(r=>r.cur!=null&&r.cur<cfg.warn).length)+' orang']]);
-  $('lAna').innerHTML=analysis(m).map(t=>`<li>${esc(t)}</li>`).join('');
-  let h=secH('Dokter','poin dihitung otomatis · kehadiran dari absensi · saldo benefit = akumulasi sepanjang waktu')+docTable(D,{m1:m,m2:m,period:false});
-  h+=secH('Staff Cieunteung','% capaian terhadap target bulanan')+staffTable(C,SG.map(x=>x[0]),{period:false});
-  h+=secH('Staff Kawalu','% capaian terhadap target bulanan')+staffTable(K,SG.map(x=>x[0]),{period:false});
-  h+=secH('Lab Inhouse','% capaian terhadap target bulanan')+staffTable(Lb,LF.map(x=>x[1]).concat(['Absensi']),{period:false});
-  h+=secH('Lembur staff','jam disetujui & upah bulan ini · per 30 menit')+lbSumTable(lbSummary(m,m));
+  $('lCards').innerHTML=cardsHTML(cabCards([['Total poin dokter',fmt(tp)],['Saldo benefit dokter',rpC(sal),sal<0?'neg':'',rp(sal)],['Skor staff Cieunteung',pct(avg(C.map(r=>r.cur)),0)],['Skor staff Kawalu',pct(avg(K.map(r=>r.cur)),0)],['Skor lab inhouse',pct(avg(Lb.map(r=>r.cur)),0)],
+    ['Staff & lab tercapai',`${all.filter(r=>r.cur!=null&&r.cur>=cfg.good).length} / ${all.filter(r=>r.cur!=null).length}`],['Perlu perhatian',String(all.filter(r=>r.cur!=null&&r.cur<cfg.warn).length)+' orang']]));
+  $('lAna').innerHTML=cabAna(analysis(m)).map(t=>`<li>${esc(t)}</li>`).join('');
+  let h=secH('Dokter'+(LCAB?' · '+LCAB:''),'poin dihitung otomatis · kehadiran dari absensi · saldo benefit = akumulasi sepanjang waktu')+docTable(D,{m1:m,m2:m,period:false});
+  if(people('C').length)h+=secH('Staff Cieunteung','% capaian terhadap target bulanan')+staffTable(C,SG.map(x=>x[0]),{period:false});
+  if(people('K').length)h+=secH('Staff Kawalu','% capaian terhadap target bulanan')+staffTable(K,SG.map(x=>x[0]),{period:false});
+  if(people('L').length)h+=secH('Lab Inhouse','% capaian terhadap target bulanan')+staffTable(Lb,LF.map(x=>x[1]).concat(['Absensi']),{period:false});
+  h+=secH('Lembur staff','jam disetujui & upah bulan ini · per 30 menit')+lbSumTable(lbCabF(lbSummary(m,m)));
   $('lTables').innerHTML=h;
 }
+const cabCards=L=>!PCAB?L:L.filter(c=>!(c[0]==='Skor lab inhouse'||c[0]==='Skor staff Kawalu'&&PCAB!=='Kawalu'||c[0]==='Skor staff Cieunteung'&&PCAB!=='Cieunteung')).map(c=>c[0]==='Saldo benefit dokter'?['Saldo benefit (semua cabang)',...c.slice(1)]:c);
+const cabAna=L=>!PCAB?L:L.filter(x=>!/^(Staff Kawalu|Staff Cieunteung|Lab Inhouse):/.test(x)||(x.startsWith('Staff '+PCAB+':')));
+const lbCabF=L=>!PCAB?L:L.filter(o=>{const p=cfg.staff.find(x=>x.id===o.pid);return p?p.b===PCAB:[...o.cab].includes(PCAB)});
+$('lCab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;LCAB=b.dataset.c;renderLap()});
 $('lMonth').addEventListener('change',e=>{st.lm=+e.target.value;renderLap()});
 $('lMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.lmode=b.dataset.m;renderLap()});
 $('lFrom').addEventListener('change',e=>{st.lm1=+e.target.value;if(st.lm1>st.lm2)st.lm2=st.lm1;renderLap()});
@@ -1471,7 +1500,7 @@ function reimbSection(R,row,y,m1,m2){
 }
 function reportRowsP(m1,m2){
   const R=[],P='0.0%';const row=(v,f,s)=>R.push({v:v.map(x=>x==null?'':x),f:f||[],s:s||''});
-  row([`AKUMULASI KPI MECCA DENTAL CARE — ${periodName(m1,m2).toUpperCase()}`],[],'title');row(['']);
+  row([`AKUMULASI KPI MECCA DENTAL CARE — ${periodName(m1,m2).toUpperCase()}${PCAB?' — CABANG '+PCAB.toUpperCase():''}`],[],'title');row(['']);
   row(['ANALISIS'],[],'sec');analysisP(m1,m2).forEach(l=>row(['• '+l]));row(['']);
   const sect=(t,h,data,f)=>{row([t],[],'sec');row(h,[],'head');data.forEach(d=>row(d,f));row([''])};
   sect('A. DOKTER',['Nama','Cabang','Total poin','Rata-rata / bulan','Peringkat','Total shift','% Ontime','Shift pengganti','Total pasien','Collect order','% Collect Order','Repeat order','Konten','Review pasien','Live TikTok','Benefit periode (Rp)','Reimburse periode (Rp)','Poin akumulasi','Saldo benefit (Rp)','Catatan'],
@@ -1486,7 +1515,7 @@ const repRows=()=>st.lmode==='periode'?reportRowsP(st.lm1,st.lm2):reportRows(st.
 const repName=()=>st.lmode==='periode'?`Akumulasi KPI Mecca ${BULAN[st.lm1-1]}-${BULAN[st.lm2-1]} ${cfg.year}`:`Laporan KPI Mecca ${BULAN[st.lm-1]} ${cfg.year}`;
 function reportRows(m){
   const R=[],P='0.0%';const row=(v,f,s)=>R.push({v:v.map(x=>x==null?'':x),f:f||[],s:s||''});
-  row([`LAPORAN KPI MECCA DENTAL CARE — ${BULAN[m-1].toUpperCase()} ${cfg.year}`],[],'title');row(['']);
+  row([`LAPORAN KPI MECCA DENTAL CARE — ${BULAN[m-1].toUpperCase()} ${cfg.year}${PCAB?' — CABANG '+PCAB.toUpperCase():''}`],[],'title');row(['']);
   row(['ANALISIS'],[],'sec');analysis(m).forEach(l=>row(['• '+l]));row(['']);
   const sect=(t,h,data,f)=>{row([t],[],'sec');row(h,[],'head');data.forEach(d=>row(d,f));row([''])};
   sect('A. DOKTER',['Nama','Cabang','Poin','Poin bln lalu','Perubahan','Peringkat','Total shift','% Ontime','Shift pengganti','Total pasien','Collect order','% Collect Order','Repeat order','Konten','Review pasien','Live TikTok','Benefit bln ini (Rp)','Reimburse bln ini (Rp)','Saldo benefit akumulasi (Rp)','Catatan'],
@@ -1500,12 +1529,12 @@ function reportRows(m){
   return R;
 }
 $('toSheet').addEventListener('click',async()=>{$('xlsMsg').textContent='Menulis ke spreadsheet…';
-  try{await api('writeReport',JSON.stringify({auth:auth(),rows:repRows()}));$('xlsMsg').textContent='Selesai: sheet "KPI Laporan" diperbarui. Unduh: File › Download › Microsoft Excel.'}catch(e){$('xlsMsg').textContent='Gagal: '+e.message}});
+  try{await api('writeReport',JSON.stringify({auth:auth(),rows:withCab(repRows)}));$('xlsMsg').textContent='Selesai: sheet "KPI Laporan" diperbarui. Unduh: File › Download › Microsoft Excel.'}catch(e){$('xlsMsg').textContent='Gagal: '+e.message}});
 $('xls').addEventListener('click',async()=>{
   $('xlsMsg').textContent='Menyiapkan file…';
   try{if(!window.ExcelJS)throw new Error('Pustaka Excel belum termuat');
     const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(`Laporan ${BULAN[st.lm-1]}`);ws.getColumn(1).width=24;ws.properties.defaultColWidth=13;
-    for(const r of repRows()){const x=ws.addRow(r.v);r.f.forEach((f,i)=>{if(f)x.getCell(i+1).numFmt=f});
+    for(const r of withCab(repRows)){const x=ws.addRow(r.v);r.f.forEach((f,i)=>{if(f)x.getCell(i+1).numFmt=f});
       if(r.s==='title')x.font={bold:true,size:15,color:{argb:'FF0A4F3D'}};else if(r.s==='sec')x.font={bold:true,color:{argb:'FF0A4F3D'}};
       else if(r.s==='head'){x.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF0F8F6B'}};c.alignment={wrapText:true}});x.height=30}}
     const buf=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
