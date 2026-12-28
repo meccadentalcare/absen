@@ -240,6 +240,7 @@ td.nm{font-weight:700}
 .st .x:hover{background:var(--badb)}
 .params{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:8px;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px;box-shadow:var(--sh)}
 .note{background:var(--soft);border-radius:14px;padding:14px 16px;font-size:14px;margin:0 0 14px;border:1px solid color-mix(in srgb,var(--pri) 20%,transparent)}
+.tkshift{display:flex;flex-wrap:wrap;gap:8px 18px;padding:8px 0}.tkck{display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}.tkck input{width:18px;height:18px;accent-color:var(--pri)}#tkAsal,#tkPeng{min-width:min(280px,100%)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -565,6 +566,29 @@ input[type=date]{min-height:46px;font-size:16px;padding:8px 12px;border:1.5px so
 <div id="lbBody"></div>
 </section>
 
+<!-- TUKAR SHIFT -->
+<section class="view" id="v-tuk" hidden>
+<div class="bar">
+  <label class="f">Tanggal<input type="date" id="tkDate"></label>
+  <div><div class="eyebrow" style="margin-bottom:5px">Cabang</div><div class="seg" id="tkCab"></div></div>
+</div>
+<div class="note">Catat di sini setiap <b>tukar shift dokter</b> yang sudah disetujui pemilik. Dokter pengganti dianggap terjadwal di shift itu (ketepatan waktu dinilai normal dan namanya muncul di Input KPI), sedangkan dokter asal <b>tidak dihitung absen</b>. Tukar dua arah (A ↔ B di dua tanggal) dicatat dua kali. Kalau lupa dicatat, dokter yang hadir di luar jadwalnya tetap otomatis masuk sebagai <b>pengganti</b>, tapi dokter asal masih terhitung tidak hadir sampai tukar shift dicatat.</div>
+<h2 class="sec" id="tkSchedT">Jadwal dokter</h2>
+<div id="tkSched"></div>
+<form class="panel lbform" id="tkForm">
+  <h3>Catat tukar shift</h3>
+  <div class="lbgrid">
+    <label class="f">Dokter asal (terjadwal)<select id="tkAsal"></select></label>
+    <label class="f">Dokter pengganti<select id="tkPeng"></select></label>
+    <div class="f lbwide"><span>Shift yang ditukar</span><div id="tkShift" class="tkshift"></div></div>
+    <label class="f lbwide">Catatan<input type="text" id="tkNote" maxlength="300" placeholder="mis. disetujui drg. Anggi, tukar dengan Selasa 29 Des"></label>
+  </div>
+  <div class="bar" style="margin:12px 0 0"><button class="btn" id="tkSave">Simpan tukar shift</button><span class="muted" id="tkMsg"></span></div>
+</form>
+<h2 class="sec">Daftar tukar shift <small>60 hari terakhir &amp; yang akan datang</small></h2>
+<div id="tkList"></div>
+</section>
+
 <!-- TREN -->
 <section class="view" id="v-tren" hidden>
 <div class="legend"><span><i style="background:var(--badb);border:1px solid var(--bad)"></i>&lt; 80%</span><span><i style="background:var(--warnb);border:1px solid var(--warn)"></i>80–99%</span><span><i style="background:var(--goodb);border:1px solid var(--good)"></i>≥ 100%</span><span>Dokter: makin gelap = poin makin tinggi</span></div>
@@ -756,8 +780,8 @@ function analysis(m){
 /* ================= navigasi ================= */
 const IC={absen:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',kpi:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',saya:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
  lap:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/>',tren:'<path d="M3 20h18"/><path d="M6 16v-4M11 16V8M16 16v-6M21 16V5"/>',lem:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/><path d="M16 3.5l2 1.5M8 3.5L6 5"/>',abs:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
- set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'};
-function tabs(){return isAdmin()?[['kpi','Input KPI'],['lap','Laporan'],['lem','Lembur'],['tren','Tren'],['abs','Absensi'],['set','Pengaturan']]:[['absen','Absen'],...(isBA()?[['kpi','Input KPI']]:[]),...(isBAL()?[['lem','Lembur']]:[]),['saya','KPI Saya']]}
+ tuk:'<path d="M7 4 3 8l4 4"/><path d="M3 8h13a4 4 0 0 1 4 4"/><path d="m17 20 4-4-4-4"/><path d="M21 16H8a4 4 0 0 1-4-4"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'};
+function tabs(){return isAdmin()?[['kpi','Input KPI'],['lap','Laporan'],['lem','Lembur'],['tuk','Tukar Shift'],['tren','Tren'],['abs','Absensi'],['set','Pengaturan']]:[['absen','Absen'],...(isBA()?[['kpi','Input KPI']]:[]),...(isBAL()?[['lem','Lembur']]:[]),...(isBA()?[['tuk','Tukar Shift']]:[]),['saya','KPI Saya']]}
 const lbWait=()=>isAdmin()?LEMBUR.filter(r=>r.status==='Menunggu'):isBAL()?LEMBUR.filter(r=>r.status==='Menunggu'):[];
 async function loadLbBA(){if(!isBAL())return;try{LEMBUR=JSON.parse(await api('getLemburBA',JSON.stringify({auth:auth()})));renderNav();if(st.tab==='lem')renderLembur()}catch(e){}}
 function renderNav(){const W=lbWait().length;$('nav').hidden=tabs().length<2;$('nav').innerHTML=tabs().map(([t,l])=>`<button role="tab" data-t="${t}" aria-selected="${t===st.tab}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[t]}</svg><span>${l}</span>${t==='lem'&&W?`<em class="nbadge" aria-label="${W} menunggu persetujuan">${W}</em>`:''}</button>`).join('');renderLbAlert()}
@@ -766,7 +790,7 @@ function renderLbAlert(){const L=lbWait(),el=$('lbAlert');if(!el)return;const sh
   el.innerHTML=`<span class="lbdot"></span><span><b>${L.length} lembur menunggu persetujuan</b> · ${esc(names.slice(0,3).join(', '))}${names.length>3?' dll.':''} · ${fmt(jam,1)} jam</span><button type="button" class="btn" id="lbGo">Tinjau</button>`}
 document.addEventListener('click',e=>{if(e.target.id==='lbGo'){st.lbs='Menunggu';const L=lbWait();if(L.length){const m=Math.max(...L.map(r=>+r.tanggal.slice(5,7)));st.lbm=m}show('lem')}});
 function show(t){st.tab=t;renderNav();for(const s of document.querySelectorAll('main .view'))s.hidden=s.id!=='v-'+t;
-  ({absen:renderAbsen,kpi:renderKpi,saya:renderSaya,lap:renderLap,lem:renderLembur,tren:renderTren,abs:()=>{},set:renderSet})[t]?.();window.scrollTo(0,0)}
+  ({absen:renderAbsen,kpi:renderKpi,saya:renderSaya,lap:renderLap,lem:renderLembur,tuk:renderTukar,tren:renderTren,abs:()=>{},set:renderSet})[t]?.();window.scrollTo(0,0)}
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(b.dataset.t)});
 
 /* ================= login ================= */
@@ -1458,7 +1482,51 @@ setInterval(()=>{if(S&&document.visibilityState==='visible')reload()},120000);
 (async()=>{
   try{const w=JSON.parse(await api('whoami'));if(w.admin){enterAdmin(w);return}}catch(e){}
   await loadPeople();const sv=store.get('mecca_auth');if(sv?.id&&sv?.pin){$('lgWho').value=sv.id;doLogin(sv.id,sv.pin,true)}})();
+/* ================= TUKAR SHIFT DOKTER ================= */
+const TK={date:null,cab:null,d:null};
+const tkArg=o=>JSON.stringify(isAdmin()?o:{...o,auth:auth()});
+const tkDay=d=>{const p=d.split('-');return HARI[new Date(Date.UTC(+p[0],+p[1]-1,+p[2])).getUTCDay()]};
+const tkTgl=d=>{const p=d.split('-');return `${tkDay(d)}, ${+p[2]} ${BULAN[+p[1]-1]} ${p[0]}`};
+async function renderTukar(){
+  if(!TK.date)TK.date=TODAY;if(!TK.cab)TK.cab=isBA()?S.user.cabangAdmin:CABANG[0];
+  $('tkMsg').textContent='';$('tkDate').value=TK.date;
+  $('tkCab').innerHTML=(isBA()?[S.user.cabangAdmin]:CABANG).map(v=>`<button type="button" data-v="${esc(v)}" aria-pressed="${v===TK.cab}">${esc(v)}</button>`).join('');
+  $('tkSched').innerHTML='<p class="muted">Memuat jadwal…</p>';
+  try{TK.d=JSON.parse(await api('getTukar',tkArg({date:TK.date,cabang:TK.cab})))}catch(e){$('tkSched').innerHTML=`<p class="muted">${esc(e.message)}</p>`;return}
+  const d=TK.d;if(d.minDate)$('tkDate').min=d.minDate;$('tkDate').max=d.maxDate;
+  $('tkSchedT').textContent=`Jadwal dokter ${d.cabang} · ${tkTgl(d.date)}`;
+  $('tkSched').innerHTML=d.eff.length?`<div class="scroll"><table class="rep"><thead><tr><th class="l">Shift</th><th class="l">Jam</th><th class="l">Dokter</th><th class="l">Keterangan</th></tr></thead><tbody>`+
+    d.eff.sort((a,b)=>mins(a.mulai)-mins(b.mulai)).map(j=>`<tr><td class="l"><b>Shift ${esc(j.shift)}</b></td><td class="l">${esc(j.mulai)}–${esc(j.selesai)}</td><td class="l">${esc(j.n)}</td><td class="l">${j.tukar?`<span class="pill lbp mid">Tukar · menggantikan ${esc(j.asalN)}</span>`:'<span class="muted">sesuai jadwal</span>'}</td></tr>`).join('')+'</tbody></table></div>'
+    :'<p class="muted">Tidak ada jadwal dokter di cabang ini pada hari tersebut.</p>';
+  const asal=[...new Map(d.base.map(j=>[j.id,j.n]))];
+  $('tkAsal').innerHTML='<option value="">— pilih dokter asal —</option>'+asal.map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  $('tkPeng').innerHTML='<option value="">— pilih dokter pengganti —</option>'+d.docs.map(p=>`<option value="${esc(p.id)}">${esc(p.n)}</option>`).join('');
+  tkShifts();tkList();
+}
+function tkShifts(){const d=TK.d,id=$('tkAsal').value;if(!d)return;
+  const L=d.base.filter(j=>j.id===id).sort((a,b)=>mins(a.mulai)-mins(b.mulai));
+  const done=new Set(d.list.filter(t=>t.tanggal===d.date&&t.cabang===d.cabang&&t.asal===id).map(t=>t.shift));
+  $('tkShift').innerHTML=!id?'<span class="muted">Pilih dokter asal dulu.</span>':L.length?L.map(j=>`<label class="tkck"><input type="checkbox" value="${esc(j.shift)}" ${done.has(j.shift)?'disabled':'checked'}> Shift ${esc(j.shift)} · ${esc(j.mulai)}–${esc(j.selesai)}${done.has(j.shift)?' <small class="muted">(sudah ditukar)</small>':''}</label>`).join(''):'<span class="muted">Dokter ini tidak terjadwal di tanggal ini.</span>'}
+function tkList(){const d=TK.d;const L=d.list.filter(t=>t.cabang===d.cabang||!d.lockCab&&isAdmin());
+  $('tkList').innerHTML=L.length?`<div class="scroll"><table class="rep"><thead><tr><th class="l">Tanggal</th><th class="l">Cabang</th><th class="l">Shift</th><th class="l">Dokter asal</th><th class="l">Pengganti</th><th class="l">Catatan</th><th class="l">Dicatat</th><th></th></tr></thead><tbody>`+
+    L.map(t=>{const canDel=isAdmin()||!d.minDate||t.tanggal>=d.minDate;return `<tr${t.tanggal<d.today?' class="muted"':''}><td class="l">${esc(tkTgl(t.tanggal))}</td><td class="l">${esc(t.cabang)}</td><td class="l">${esc(t.shift)}</td><td class="l">${esc(t.asalN)}</td><td class="l"><b>${esc(t.pengN)}</b></td><td class="l">${esc(t.catatan||'')}</td><td class="l"><small>${esc(t.oleh||'')}<br>${esc(t.dibuat||'')}</small></td><td>${canDel?`<button type="button" class="btn ghost danger" data-tkdel="${esc(t.tid)}">Hapus</button>`:''}</td></tr>`}).join('')+'</tbody></table></div>'
+    :'<p class="muted">Belum ada tukar shift yang dicatat.</p>'}
+$('tkDate').addEventListener('change',e=>{if(e.target.value){TK.date=e.target.value;renderTukar()}});
+$('tkCab').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.v!==TK.cab){TK.cab=b.dataset.v;renderTukar()}});
+$('tkAsal').addEventListener('change',tkShifts);
+$('tkForm').addEventListener('submit',async e=>{e.preventDefault();const d=TK.d;if(!d)return;
+  const shifts=[...$('tkShift').querySelectorAll('input:checked:not(:disabled)')].map(x=>x.value);
+  const asal=$('tkAsal').value,peng=$('tkPeng').value;
+  if(!asal||!peng||!shifts.length){$('tkMsg').textContent='Lengkapi dokter asal, shift, dan dokter pengganti.';return}
+  const btn=$('tkSave');btn.disabled=true;$('tkMsg').textContent='Menyimpan…';
+  try{await api('saveTukar',tkArg({op:'add',tanggal:d.date,cabang:d.cabang,shifts,asal,peng,catatan:$('tkNote').value.trim()}));$('tkNote').value='';await renderTukar();$('tkMsg').textContent='Tukar shift tersimpan. Absensi & KPI dokter otomatis mengikuti jadwal baru.'}
+  catch(err){$('tkMsg').textContent=err.message}finally{btn.disabled=false}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-tkdel]');if(!b)return;
+  if(!confirm('Hapus catatan tukar shift ini? Jadwal kembali seperti semula untuk shift tersebut.'))return;
+  b.disabled=true;try{await api('saveTukar',tkArg({op:'del',tid:b.dataset.tkdel}));await renderTukar();$('tkMsg').textContent='Catatan tukar shift dihapus.'}catch(err){$('tkMsg').textContent=err.message;b.disabled=false}});
+
 }
 </script>
 </body>
 </html>
+
