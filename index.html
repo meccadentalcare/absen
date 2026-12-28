@@ -241,6 +241,7 @@ td.nm{font-weight:700}
 .params{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:8px;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px;box-shadow:var(--sh)}
 .note{background:var(--soft);border-radius:14px;padding:14px 16px;font-size:14px;margin:0 0 14px;border:1px solid color-mix(in srgb,var(--pri) 20%,transparent)}
 .tkshift{display:flex;flex-wrap:wrap;gap:8px 18px;padding:8px 0}.tkck{display:inline-flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}.tkck input{width:18px;height:18px;accent-color:var(--pri)}#tkAsal,#tkPeng{min-width:min(280px,100%)}
+.korform{margin-top:14px;padding:14px;border:1.5px solid var(--pri);border-radius:14px;background:var(--soft)}.korform h3{font-size:16px;margin:0 0 4px}.korgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.korwide{grid-column:1/-1}.btn.sm{min-height:30px;padding:4px 10px;font-size:12.5px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -397,6 +398,18 @@ input[type=date]{min-height:46px;font-size:16px;padding:8px 12px;border:1.5px so
     <div class="panel">
       <div class="eyebrow" id="kSideT"></div>
       <div class="list" id="kSide"></div>
+      <form class="korform" id="korForm" hidden autocomplete="off">
+        <h3 id="korT">Koreksi jam absen</h3>
+        <div class="muted" id="korSub"></div>
+        <div class="muted" id="korAsli" style="margin-top:4px"></div>
+        <div class="korgrid">
+          <label class="f">Jam masuk<input type="time" id="korIn" required></label>
+          <label class="f">Jam pulang <small>kosongkan jika belum pulang</small><input type="time" id="korOut"></label>
+          <label class="f korwide">Alasan koreksi<input type="text" id="korNote" maxlength="300" required placeholder="mis. datang 07:55, lupa absen di HP"></label>
+        </div>
+        <div class="bar" style="margin:10px 0 0"><button class="btn" id="korSave">Simpan koreksi</button><button type="button" class="btn ghost" id="korCancel">Batal</button><button type="button" class="btn ghost danger" id="korDel" hidden>Hapus koreksi</button></div>
+        <div class="muted" id="korMsg" role="status"></div>
+      </form>
     </div>
   </div>
   <div class="two" id="rWrap" hidden>
@@ -906,8 +919,8 @@ function renderKpi(){
     if(!R.find(d=>d.id===st.pid)){const f=R.find(d=>byId(d.id));st.pid=f?f.id:null}
     $('kPeopleLbl').textContent=R.length?`Yang absen di ${st.cab} · shift ${st.shift}`:'';
     $('kPeople').innerHTML=R.length?R.map(d=>{const s=byId(d.id),done=ROSTER.kpi.some(r=>r.pid===d.id&&String(r.shift)===st.shift);
-      return `<button type="button" class="chip" data-p="${esc(d.id)}" aria-pressed="${d.id===st.pid}" ${s?'':'disabled title="Belum terhubung ke KPI (isi ID di Pengaturan)"'}><span class="av">${esc(ini(s?s.p.n:d.nama))}</span>${done?'<span class="d ok" title="KPI sudah diisi"></span>':''}${esc(s?s.p.n:d.nama)} <span class="tag ${d.ontime?'t-ok':'t-bad'}" style="margin-left:2px">${esc(d.masuk)}${d.pengganti?' · pengganti':''}</span></button>`}).join('')
-      :`<div class="note" style="margin:0">Belum ada dokter/staff yang absen di <b>${esc(st.cab)}</b> shift <b>${esc(st.shift)}</b> pada tanggal ini. KPI hanya bisa diisi untuk yang sudah absen.</div>`;
+      return `<button type="button" class="chip" data-p="${esc(d.id)}" aria-pressed="${d.id===st.pid}" ${s?'':'disabled title="Belum terhubung ke KPI (isi ID di Pengaturan)"'}><span class="av">${esc(ini(s?s.p.n:d.nama))}</span>${done?'<span class="d ok" title="KPI sudah diisi"></span>':''}${esc(s?s.p.n:d.nama)} <span class="tag ${abTag(d)[1]}" style="margin-left:2px">${esc(d.masuk)}–${esc(d.pulang||'?')} · ${abTag(d)[0]}${d.pengganti?' · pengganti':''}${d.koreksi?' · dikoreksi':''}</span></button>`}).join('')
+      :`<div class="note" style="margin:0">Belum ada dokter/staff yang absen di <b>${esc(st.cab)}</b> shift <b>${esc(st.shift)}</b> pada tanggal ini. KPI hanya bisa diisi untuk yang sudah absen.${ROSTER.canKor?' Kalau dokter hadir tapi lupa absen di HP, pakai tombol <b>Isi jam hadir</b> di panel Kehadiran.':''}</div>`;
   }else{
     $('kMonth').value=st.km;
     $('kGroup').innerHTML=GROUPS.map(([g,n])=>`<button type="button" data-g="${g}" aria-pressed="${g===st.g}">${n}</button>`).join('');
@@ -924,7 +937,7 @@ function renderKpiForm(load){
   if(st.mode==='rekap'){$('kTitle').textContent=`${p.n} · Koreksi ${BULAN[st.km-1]} ${cfg.year}`;$('kHint').textContent='Isi TOTAL bulan ini sampai hari ini (bukan tambahan). Isian per shift sampai tanggal koreksi disimpan otomatis tidak dihitung lagi agar tidak ganda; shift setelah tanggal itu tetap ditambahkan. Untuk bulan berjalan biasanya tidak perlu diisi — rekap sudah otomatis dari isian per shift + absensi.'}
   else{const d=ROSTER.detail.find(x=>x.id===st.pid&&x.shift===st.shift&&x.cabang===st.cab);const dd=new Date(st.date+'T00:00:00');
     $('kTitle').textContent=`${p.n} · ${HARI[dd.getDay()]}, ${dd.getDate()} ${BULAN[dd.getMonth()]} · ${st.cab} · Shift ${st.shift}`;
-    $('kHint').textContent=d?`Absen masuk ${d.masuk}${d.pulang?' · pulang '+d.pulang:' · belum absen pulang'} · ${d.ontime?'tepat waktu':d.late?'terlambat':'pulang cepat'}${d.pengganti?' · shift pengganti':''}. Isi angka KPI untuk shift ini.`:''}
+    $('kHint').textContent=d?`Absen masuk ${d.masuk}${d.pulang?' · pulang '+d.pulang:''} · ${abTag(d)[0]}${d.pengganti?' · shift pengganti':''}${d.koreksi?' · jam dikoreksi':''}. Isi angka KPI untuk shift ini.`:''}
   $('kDel').hidden=!ex;
   $('kFields').innerHTML=F.map((f,i)=>{const na=g==='L'&&p.w&&!(num(p.w[i])>0);
     return `<label>${f[1]}${f[2]?` <small>${f[2]}</small>`:''}${na?' <small>(tidak dinilai)</small>':''}<span class="stp ${na?'na':''}"><button type="button" class="sb" data-d="-1" tabindex="-1" aria-label="Kurangi">−</button><input id="f-${f[0]}" type="text" inputmode="decimal" value="${esc(st.form[f[0]]??'')}" placeholder="0"><button type="button" class="sb" data-d="1" tabindex="-1" aria-label="Tambah">+</button></span></label>`}).join('');
@@ -958,8 +971,12 @@ function renderKpiSide(){
     $('kSideT').textContent=`Kehadiran ${st.cab} · shift ${st.shift}`;
     const R=ROSTER.detail.filter(d=>d.cabang===st.cab&&d.shift===st.shift);
     const all=ROSTER.detail.length,filled=ROSTER.detail.filter(d=>ROSTER.kpi.some(r=>r.pid===d.id&&String(r.shift)===d.shift)).length;
-    $('kSide').innerHTML=(R.length?R.map(d=>{const s=byId(d.id);const done=ROSTER.kpi.some(r=>r.pid===d.id&&String(r.shift)===st.shift);
-      return `<div><span><b>${esc(s?s.p.n:d.nama)}</b><br><span class="muted">${esc(d.masuk)}–${esc(d.pulang||'…')} · ${d.ontime?'tepat waktu':d.late?'terlambat':'pulang cepat'}${d.pengganti?' · pengganti':''}</span></span><span class="tag ${done?'t-ok':'t-na'}">${done?'KPI terisi':'belum'}</span></div>`}).join(''):'<div><span class="muted">Tidak ada.</span></div>')+
+    const B=(ROSTER.belum||[]).filter(d=>d.cabang===st.cab&&d.shift===st.shift);const K=ROSTER.canKor;
+    $('kSide').innerHTML=(R.length?R.map(d=>{const s=byId(d.id);const done=ROSTER.kpi.some(r=>r.pid===d.id&&String(r.shift)===st.shift);const t=abTag(d),o=abAsli(d.id);
+      return `<div style="display:block"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><span><b>${esc(s?s.p.n:d.nama)}</b><br><span class="muted">Masuk ${esc(d.masuk)} · Pulang ${esc(d.pulang||'—')}</span></span><span class="tag ${done?'t-ok':'t-na'}">${done?'KPI terisi':'KPI belum'}</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px"><span class="tag ${t[1]}">${t[0]}</span>${d.pengganti?'<span class="tag t-na">pengganti</span>':''}${d.tukar?'<span class="tag t-na">tukar shift</span>':''}${d.koreksi?`<span class="tag t-mid" title="${esc(o)}">jam dikoreksi</span>`:''}
+        ${K?`<button type="button" class="btn ghost sm" data-kor="${esc(d.id)}">Koreksi jam</button>`:''}</div>${d.koreksi&&o?`<div class="muted" style="font-size:12px;margin-top:4px">${esc(o)}</div>`:''}</div>`}).join(''):'<div><span class="muted">Tidak ada yang absen.</span></div>')+
+      (B.length?`<div style="display:block;background:var(--badb)"><b>Terjadwal tapi belum absen</b>${B.map(d=>`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:6px"><span>${esc(d.nama)}<br><span class="muted">jadwal ${esc(d.mulai)}–${esc(d.selesai)}</span></span>${K?`<button type="button" class="btn ghost sm" data-kor="${esc(d.id)}">Isi jam hadir</button>`:''}</div>`).join('')}</div>`:'')+
       `<div style="background:var(--soft)"><span>${isBA()?'Cabang '+esc(st.cab):'Semua cabang'} hari ini: <b>${filled}/${all}</b> shift sudah diisi KPI</span></div>`;
   }else{
     const s=curSel();$('kSideT').textContent='Absensi otomatis & isian bulan ini';if(!s){$('kSide').innerHTML='';return}
@@ -970,6 +987,29 @@ function renderKpiSide(){
         return `<div style="display:block;background:var(--soft)"><b>Total otomatis dari isian per shift:</b><br>${ks.length?ks.map(x=>`${esc(FLABEL[x])} ${fmt(v[x])}`).join(' · '):'<span class="muted">belum ada</span>'}</div>`})();
   }
 }
+/* ---------- status & koreksi jam absen ---------- */
+function abTag(d){if(d.lupaPulang&&st.date===TODAY)return d.late?[`Terlambat ${d.telatMnt} mnt · belum absen pulang`,'t-bad']:['On time ✓ · belum absen pulang','t-ok'];
+  if(d.lupaPulang)return d.late?[`Terlambat ${d.telatMnt} mnt · lupa absen pulang`,'t-bad']:['Lupa absen pulang','t-mid'];
+  if(d.ontime)return ['On time ✓','t-ok'];if(d.late&&d.early)return [`Terlambat ${d.telatMnt} mnt · pulang cepat ${d.cepatMnt} mnt`,'t-bad'];
+  if(d.late)return [`Terlambat ${d.telatMnt} mnt`,'t-bad'];if(d.early)return [`Pulang cepat ${d.cepatMnt} mnt`,'t-mid'];return ['—','t-na']}
+function abAsli(id){const L=(ROSTER.asli||[]).filter(r=>r.id===id&&r.cabang===st.cab);return L.length?'Absen HP asli: '+L.map(r=>`${r.jenis.toLowerCase()} ${r.jam}`).join(', '):'Absen HP asli: tidak ada'}
+function korOpen(id){const p=PEOPLE.find(x=>x.id===id)||{nama:id};const all=(ROSTER.detail||[]).concat(ROSTER.belum||[]).filter(d=>d.id===id&&d.cabang===st.cab);
+  const k=(ROSTER.kor||[]).find(x=>x.id===id&&x.cabang===st.cab);const det=(ROSTER.detail||[]).filter(d=>d.id===id&&d.cabang===st.cab);
+  const sch=all.filter(d=>d.mulai).sort((a,b)=>mins(a.mulai)-mins(b.mulai));
+  const m=k?.masuk||det.map(d=>d.masuk).filter(Boolean).sort()[0]||sch[0]?.mulai||'';
+  const pl=k?.pulang||det.map(d=>d.pulang).filter(Boolean).sort().pop()||sch[sch.length-1]?.selesai||'';
+  const dd=new Date(st.date+'T00:00:00');
+  $('korT').textContent=`Koreksi jam absen · ${p.nama||id}`;$('korSub').textContent=`${HARI[dd.getDay()]}, ${dd.getDate()} ${BULAN[dd.getMonth()]} · ${st.cab} · berlaku untuk semua shift orang ini di hari & cabang tsb.`;
+  $('korAsli').textContent=abAsli(id)+(sch.length?` · jadwal ${sch[0].mulai}–${sch[sch.length-1].selesai}`:'');
+  $('korIn').value=m;$('korOut').value=pl;$('korNote').value=k?.catatan||'';$('korMsg').textContent='';$('korDel').hidden=!k;
+  $('korForm').dataset.pid=id;$('korForm').dataset.kid=k?.kid||'';$('korForm').hidden=false;$('korForm').scrollIntoView({behavior:'smooth',block:'center'})}
+async function korSend(o,ok){const b=$('korSave');b.disabled=true;$('korMsg').textContent='Menyimpan…';
+  try{await api('saveKoreksiAbsen',JSON.stringify(isAdmin()?o:{...o,auth:auth()}));$('korForm').hidden=true;ROSTER.date=null;await loadRoster();renderKpi();msg(ok)}
+  catch(e){$('korMsg').textContent=e.message}finally{b.disabled=false}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-kor]');if(b)korOpen(b.dataset.kor)});
+$('korForm').addEventListener('submit',e=>{e.preventDefault();korSend({op:'set',tanggal:st.date,cabang:st.cab,pid:$('korForm').dataset.pid,masuk:$('korIn').value,pulang:$('korOut').value,catatan:$('korNote').value.trim()},'Jam absen dikoreksi. Status tepat waktu dihitung ulang otomatis.')});
+$('korCancel').addEventListener('click',()=>{$('korForm').hidden=true});
+$('korDel').addEventListener('click',()=>{if(confirm('Hapus koreksi ini? Kehadiran kembali memakai absen HP asli.'))korSend({op:'del',kid:$('korForm').dataset.kid},'Koreksi dihapus.')});
 let msgT;function msg(t,bad){$('msg').textContent=t;$('msg').style.color=bad?'var(--bad)':'var(--pri)';clearTimeout(msgT);msgT=setTimeout(()=>$('msg').textContent='',6000)}
 $('kMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.mode=b.dataset.m;st.pid=null;renderKpi()});
 $('kCab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cab=b.dataset.c;st.pid=null;renderKpi()});
