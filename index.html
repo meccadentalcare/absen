@@ -693,7 +693,7 @@ let AKSES=null,S=null,cfg=clone(DEF),E={},ATT={},RAW=[],PEOPLE=[],draftCfg=null,
 const st={tab:null,mode:'shift',cab:'Cieunteung',g:'D',pid:null,date:TODAY,shift:'1',form:{},lm:null,sm:null,km:1,lmode:'bulan',lm1:1,lm2:null};
 const auth=()=>({id:S.id,pin:S.pin});
 const isAdmin=()=>S?.user?.admin;
-const isBA=()=>!isAdmin()&&!!S?.user?.cabangAdmin;const isBAM=()=>isBA()&&!!S?.user?.manualAdmin;const isBAL=()=>isBA()&&!!S?.user?.lemburAdmin;const lbAllBA=()=>isBA()&&S?.user?.lemburAdmin==='semua';const lbLimited=()=>isBA()&&!lbAllBA();let MINDATE='';
+const isBA=()=>!isAdmin()&&!!S?.user?.cabangAdmin;const isBAM=()=>isBA()&&!!S?.user?.manualAdmin;const isBAL=()=>isBA()&&!!S?.user?.lemburAdmin;const lbAllBA=()=>isBA()&&S?.user?.lemburAdmin==='semua';const lbLimited=()=>isBA()&&!lbAllBA();const isBAX=()=>isBAM()&&!!S?.user?.absenAll;const kView=()=>isBA()&&st.cab!==S.user.cabangAdmin;let MINDATE='';
 
 function normCfg(c){
   const o=Object.assign(clone(DEF),c||{});
@@ -916,24 +916,24 @@ const rekapDate=()=>`${cfg.year}-${pad(st.km)}-01`;
 function shiftLabel(sh){const d=DOC_SHIFTS.find(x=>x.shift===sh),s=STAFF_SHIFTS.find(x=>x.shift===sh);if(!d&&!s)return '';if(d&&s&&d.mulai!==s.mulai)return `dr ${d.mulai}–${d.selesai} · staf ${s.mulai}–${s.selesai}`;const x=d||s;return `${x.mulai}–${x.selesai}`}
 async function loadRoster(){
   $('kSide').innerHTML='<div><span class="muted">Memuat data absensi…</span></div>';
-  try{ROSTER=JSON.parse(await api(isBA()?'getRosterBA':'getRoster',JSON.stringify({auth:isBA()?auth():undefined,date:st.date})))}catch(e){ROSTER={date:st.date,detail:[],kpi:[]};msg('Gagal memuat absensi: '+e.message,1)}
+  try{ROSTER=JSON.parse(await api(isBA()?'getRosterBA':'getRoster',JSON.stringify({auth:isBA()?auth():undefined,date:st.date,cabang:isBA()?st.cab:undefined})))}catch(e){ROSTER={date:st.date,detail:[],kpi:[]};msg('Gagal memuat absensi: '+e.message,1)}
 }
 function renderKpi(){
   $('kMode').innerHTML=[['shift','Per shift (dari absensi)'],['reimb','Reimburse dokter'],['rekap','Koreksi / data lama (manual)']].filter(([v])=>!isBA()||v!=='reimb').map(([v,l])=>`<button type="button" data-m="${v}" aria-pressed="${v===st.mode}">${l}</button>`).join('');
-  if(isBA()){if(!isBAM()||st.mode==='reimb')st.mode=st.mode==='rekap'&&isBAM()?'rekap':'shift';st.cab=S.user.cabangAdmin}$('kMode').hidden=isBA()&&!isBAM();
+  if(isBA()){if(!isBAM()||st.mode==='reimb')st.mode=st.mode==='rekap'&&isBAM()?'rekap':'shift';if(!isBAX()||!CABANG.includes(st.cab))st.cab=S.user.cabangAdmin}$('kMode').hidden=isBA()&&!isBAM();
   $('kShiftBar').hidden=st.mode!=='shift';$('kRekapBar').hidden=st.mode!=='rekap';$('kWrap').hidden=st.mode==='reimb';$('rWrap').hidden=st.mode!=='reimb';
   if(st.mode==='reimb')return renderReimb();
   if(st.mode==='shift'){
-    if(ROSTER.date!==st.date){loadRoster().then(renderKpi);}
+    if(ROSTER.date!==st.date||(isBA()&&(ROSTER.cab||S.user.cabangAdmin)!==st.cab)){ROSTER.date=null;loadRoster().then(renderKpi);}
     $('kDate').value=st.date;$('kDate').max=TODAY;$('kDate').min=isBA()?MINDATE:'';
-    $('kCab').innerHTML=(isBA()?[st.cab]:CABANG).map(c=>`<button type="button" data-c="${esc(c)}" aria-pressed="${c===st.cab}">${esc(c)}</button>`).join('');
+    $('kCab').innerHTML=(isBA()?(isBAX()?CABANG:[st.cab]):CABANG).map(c=>`<button type="button" data-c="${esc(c)}" aria-pressed="${c===st.cab}">${esc(c)}</button>`).join('');
     const shifts=[...new Set(DOC_SHIFTS.concat(STAFF_SHIFTS).map(s=>s.shift))];
     $('kShift').innerHTML=shifts.map(s=>{const n=ROSTER.detail.filter(d=>d.cabang===st.cab&&d.shift===s).length;return `<button type="button" data-s="${s}" aria-pressed="${s===st.shift}">Shift ${s} <b style="opacity:.8">· ${n}</b><small>${shiftLabel(s)}</small></button>`}).join('');
     const R=ROSTER.date===st.date?ROSTER.detail.filter(d=>d.cabang===st.cab&&d.shift===st.shift):[];
-    if(!R.find(d=>d.id===st.pid)){const f=R.find(d=>byId(d.id));st.pid=f?f.id:null}
-    $('kPeopleLbl').textContent=R.length?`Yang absen di ${st.cab} · shift ${st.shift}`:'';
+    if(!R.find(d=>d.id===st.pid)){const f=R.find(d=>byId(d.id));st.pid=f?f.id:null}if(kView())st.pid=null;
+    $('kPeopleLbl').textContent=R.length?`Yang absen di ${st.cab} · shift ${st.shift}${kView()?' · mode lihat & koreksi jam absen (KPI '+st.cab+' diisi admin '+st.cab+')':''}`:'';
     $('kPeople').innerHTML=R.length?R.map(d=>{const s=byId(d.id),done=ROSTER.kpi.some(r=>r.pid===d.id&&String(r.shift)===st.shift);
-      return `<button type="button" class="chip" data-p="${esc(d.id)}" aria-pressed="${d.id===st.pid}" ${s?'':'disabled title="Belum terhubung ke KPI (isi ID di Pengaturan)"'}><span class="av">${esc(ini(s?s.p.n:d.nama))}</span>${done?'<span class="d ok" title="KPI sudah diisi"></span>':''}${esc(s?s.p.n:d.nama)} <span class="tag ${abTag(d)[1]}" style="margin-left:2px">${esc(d.masuk)}–${esc(d.pulang||'?')} · ${abTag(d)[0]}${d.pengganti?' · pengganti':''}${d.koreksi?' · dikoreksi':''}</span></button>`}).join('')
+      return `<button type="button" class="chip" data-p="${esc(d.id)}" aria-pressed="${d.id===st.pid}" ${kView()?'disabled title="Mode lihat: KPI cabang ini diisi admin cabangnya"':s?'':'disabled title="Belum terhubung ke KPI (isi ID di Pengaturan)"'}><span class="av">${esc(ini(s?s.p.n:d.nama))}</span>${done?'<span class="d ok" title="KPI sudah diisi"></span>':''}${esc(s?s.p.n:d.nama)} <span class="tag ${abTag(d)[1]}" style="margin-left:2px">${esc(d.masuk)}–${esc(d.pulang||'?')} · ${abTag(d)[0]}${d.pengganti?' · pengganti':''}${d.koreksi?' · dikoreksi':''}</span></button>`}).join('')
       :`<div class="note" style="margin:0">Belum ada dokter/staff yang absen di <b>${esc(st.cab)}</b> shift <b>${esc(st.shift)}</b> pada tanggal ini. KPI hanya bisa diisi untuk yang sudah absen.${ROSTER.canKor?' Kalau dokter hadir tapi lupa absen di HP, pakai tombol <b>Isi jam hadir</b> di panel Kehadiran.':''}</div>`;
   }else{
     $('kMonth').value=st.km;
@@ -1030,7 +1030,7 @@ $('korCancel').addEventListener('click',()=>{$('korForm').hidden=true});
 $('korDel').addEventListener('click',()=>{if(confirm('Hapus koreksi ini? Kehadiran kembali memakai absen HP asli.'))korSend({op:'del',kid:$('korForm').dataset.kid},'Koreksi dihapus.')});
 let msgT;function msg(t,bad){$('msg').textContent=t;$('msg').style.color=bad?'var(--bad)':'var(--pri)';clearTimeout(msgT);msgT=setTimeout(()=>$('msg').textContent='',6000)}
 $('kMode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.mode=b.dataset.m;st.pid=null;renderKpi()});
-$('kCab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cab=b.dataset.c;st.pid=null;renderKpi()});
+$('kCab').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cab=b.dataset.c;st.pid=null;$('korForm').hidden=true;renderKpi()});
 $('kShift').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.shift=b.dataset.s;st.pid=null;renderKpi()});
 $('kGroup').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.g=b.dataset.g;st.pid=null;renderKpi()});
 $('kMonth').addEventListener('change',e=>{st.km=+e.target.value;renderKpiForm(true)});
@@ -1437,7 +1437,7 @@ function renderSet(){
     `</tbody></table></div><button class="btn ghost" data-add="lab" style="margin-top:8px">+ Tambah orang lab</button>`;
   c.branchAdmins=c.branchAdmins||[];
   h+=`<h2 class="sec">Admin cabang <small>login PIN di link Absen · bisa input KPI per shift untuk cabangnya (${7} hari terakhir) · tanpa akses laporan, reimburse, lembur &amp; pengaturan</small></h2><div class="scroll"><table class="st"><thead><tr><th>Karyawan (ID absensi)</th><th>Cabang yang dikelola</th><th>Izin tambahan <small>koreksi manual: rekap bulanan semua orang tanpa melihat bobot · lembur: setujui/koreksi lembur staff (cabangnya atau semua), termasuk lemburnya sendiri, tanpa melihat tarif</small></th><th></th></tr></thead><tbody>`+
-    c.branchAdmins.map((x,i)=>`<tr><td><select data-ba="${i}" data-f="id"><option value="">— pilih —</option>${x.id&&!PEOPLE.some(p=>p.id===x.id)?`<option value="${esc(x.id)}" selected>${esc(x.id)}</option>`:''}${PEOPLE.map(p=>`<option value="${esc(p.id)}" ${p.id===x.id?'selected':''}>${esc(p.id)} · ${esc(p.nama)}</option>`).join('')}</select></td><td><select data-ba="${i}" data-f="cabang">${CABANG.map(o=>`<option ${o===x.cabang?'selected':''}>${esc(o)}</option>`).join('')}</select></td><td><label class="chk"><input type="checkbox" data-ba="${i}" data-f="manual" ${x.manual?'checked':''}> Boleh koreksi manual</label><br><label class="chk" style="margin-top:6px">Kelola lembur <select data-ba="${i}" data-f="lembur" style="margin-left:4px">${[['','Tidak'],['cabang','Cabangnya saja'],['semua','Semua cabang & lab (admin pusat)']].map(([v,l])=>`<option value="${v}" ${(x.lembur===true?'cabang':x.lembur||'')===v?'selected':''}>${l}</option>`).join('')}</select></label></td><td><button class="x" data-badel="${i}" aria-label="Hapus">✕</button></td></tr>`).join('')+
+    c.branchAdmins.map((x,i)=>`<tr><td><select data-ba="${i}" data-f="id"><option value="">— pilih —</option>${x.id&&!PEOPLE.some(p=>p.id===x.id)?`<option value="${esc(x.id)}" selected>${esc(x.id)}</option>`:''}${PEOPLE.map(p=>`<option value="${esc(p.id)}" ${p.id===x.id?'selected':''}>${esc(p.id)} · ${esc(p.nama)}</option>`).join('')}</select></td><td><select data-ba="${i}" data-f="cabang">${CABANG.map(o=>`<option ${o===x.cabang?'selected':''}>${esc(o)}</option>`).join('')}</select></td><td><label class="chk"><input type="checkbox" data-ba="${i}" data-f="manual" ${x.manual?'checked':''}> Boleh koreksi manual</label><br><label class="chk" style="margin-top:6px">Koreksi jam absen <select data-ba="${i}" data-f="absen" style="margin-left:4px">${[['','Cabangnya saja'],['semua','Semua cabang']].map(([v,l])=>`<option value="${v}" ${(x.absen||'')===v?'selected':''}>${l}</option>`).join('')}</select> <small class="muted">(perlu koreksi manual)</small></label><br><label class="chk" style="margin-top:6px">Kelola lembur <select data-ba="${i}" data-f="lembur" style="margin-left:4px">${[['','Tidak'],['cabang','Cabangnya saja'],['semua','Semua cabang & lab (admin pusat)']].map(([v,l])=>`<option value="${v}" ${(x.lembur===true?'cabang':x.lembur||'')===v?'selected':''}>${l}</option>`).join('')}</select></label></td><td><button class="x" data-badel="${i}" aria-label="Hapus">✕</button></td></tr>`).join('')+
     `</tbody></table></div><button class="btn ghost" id="baAdd" style="margin-top:8px">+ Tambah admin cabang</button> <span class="muted">Klik "Simpan pengaturan" di bawah setelah mengubah.</span>`;
   c.holidays=Array.isArray(c.holidays)?c.holidays:LIBUR_DEF.slice();
   const HL=c.holidays.map((x,i)=>[x,i]).sort((a,b)=>String(b[0].d).localeCompare(String(a[0].d)));
