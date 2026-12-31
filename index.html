@@ -38,15 +38,17 @@ html,body{margin:0;height:100%;background:#f3f6f4;font-family:system-ui,-apple-s
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:'getUI'}),signal:c?c.signal:undefined,redirect:'follow'})
       .then(function(r){return r.json()}).then(function(j){clearTimeout(t);if(!j.ok||!j.result)throw new Error(j.error||'kosong');return j.result});
   }
-  function save(h){try{localStorage.setItem(KEY,h)}catch(e){}}
-  var cached=null;try{cached=localStorage.getItem(KEY)}catch(e){}
+  function okUI(h){return typeof h==='string'&&h.indexOf('id="lgWho"')>0&&h.indexOf("KEY='mecca_ui'")<0}   /* tolak isi yang ternyata loader ini sendiri */
+  function save(h){try{if(okUI(h))localStorage.setItem(KEY,h)}catch(e){}}
+  var cached=null;try{cached=localStorage.getItem(KEY);if(cached&&!okUI(cached)){localStorage.removeItem(KEY);cached=null}}catch(e){}
+  if(window.__meccaLoaded)return;window.__meccaLoaded=1;
   if(cached){
     show(cached);                                   /* buka cepat dari versi terakhir */
-    get(30000).then(function(h){if(h!==cached){save(h);toast()}}).catch(function(){});
+    get(30000).then(function(h){if(okUI(h)&&h!==cached){save(h);toast()}}).catch(function(){});
   }else{
-    get(30000).then(function(h){save(h);show(h)}).catch(function(e){
+    get(30000).then(function(h){if(!okUI(h))throw new Error('UI');save(h);show(h)}).catch(function(e){
       document.getElementById('sp').style.display='none';
-      document.getElementById('st').innerHTML='Tidak bisa terhubung ke server.<br>Periksa koneksi internet lalu coba lagi.';
+      document.getElementById('st').innerHTML=e&&e.message==='UI'?'File index.html di Apps Script belum berisi aplikasi lengkap.<br>Hubungi pemilik.':'Tidak bisa terhubung ke server.<br>Periksa koneksi internet lalu coba lagi.';
       var b=document.createElement('button');b.textContent='Coba lagi';b.onclick=function(){location.reload()};document.getElementById('ld').appendChild(b);
     });
   }
